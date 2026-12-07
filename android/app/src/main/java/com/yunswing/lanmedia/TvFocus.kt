@@ -1,0 +1,287 @@
+package com.yunswing.lanmedia
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+
+/** 电视遥控器选中：高对比黄底，远距离也看得清 */
+val TvFocusFill = Color(0xFFFFE14A)
+val TvFocusBorder = Color(0xFFFFFFFF)
+val TvFocusText = Color(0xFF111111)
+val TvIdleFill = Color(0xFF222836)
+val TvIdleBorder = Color(0xFF4A5568)
+val TvIdleText = Color(0xFFF2F4F8)
+val TvIdleMuted = Color(0xFFA8B2C4)
+val TvPageBg = Color(0xFF0E1016)
+val TvDanger = Color(0xFFFF6B6B)
+
+@Composable
+fun rememberTvFocusState(): Pair<MutableInteractionSource, Boolean> {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    return interaction to focused
+}
+
+@Composable
+fun TvFocusRow(
+    focused: Boolean,
+    onClick: () -> Unit,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+            .scale(if (focused) 1.03f else 1f)
+            .clip(shape)
+            .background(if (focused) TvFocusFill else TvIdleFill)
+            .border(
+                width = if (focused) 4.dp else 2.dp,
+                color = if (focused) TvFocusBorder else TvIdleBorder,
+                shape = shape,
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (focused) {
+            Box(
+                Modifier
+                    .width(6.dp)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(TvFocusText),
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+fun TvFocusButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    minHeight: Dp = 56.dp,
+    selected: Boolean? = null,
+) {
+    val (interaction, focused) = rememberTvFocusState()
+    val active = selected ?: focused
+    val shape = RoundedCornerShape(999.dp)
+    val bg = when {
+        !enabled -> Color(0xFF2A2F3A)
+        active -> TvFocusFill
+        danger -> Color(0xFF4A2020)
+        else -> TvIdleFill
+    }
+    val border = when {
+        active -> TvFocusBorder
+        danger -> TvDanger
+        else -> TvIdleBorder
+    }
+    val fg = when {
+        active -> TvFocusText
+        else -> TvIdleText
+    }
+    Box(
+        modifier = modifier
+            .height(minHeight)
+            .scale(if (active) 1.05f else 1f)
+            .clip(shape)
+            .background(bg)
+            .border(width = if (active) 4.dp else 2.dp, color = border, shape = shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = fg,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+fun TvHomeCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    actionLabel: String = "进入",
+) {
+    val (interaction, focused) = rememberTvFocusState()
+    TvFocusRow(
+        focused = focused,
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = modifier,
+        enabled = enabled,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (focused) TvFocusText else Color(0xFFFFE14A),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (focused) TvFocusText else TvIdleText,
+            )
+            Text(
+                subtitle,
+                fontSize = 15.sp,
+                color = if (focused) Color(0xFF333333) else TvIdleMuted,
+            )
+        }
+        Text(
+            actionLabel,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (focused) TvFocusText else Color(0xFFFFE14A),
+        )
+    }
+}
+
+@Composable
+fun TvExitConfirmDialog(
+    onConfirmExit: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    // Dialog 在部分电视上 Compose 焦点左右跳不过去；用左右键改选中态更稳
+    var selectExit by remember { mutableStateOf(false) }
+    val dialogFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { dialogFocus.requestFocus() }
+    }
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(min = 420.dp, max = 560.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1B2130))
+                .border(2.dp, TvIdleBorder, RoundedCornerShape(20.dp))
+                .padding(28.dp)
+                .focusRequester(dialogFocus)
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key) {
+                        Key.DirectionLeft -> {
+                            selectExit = false
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            selectExit = true
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            if (selectExit) onConfirmExit() else onCancel()
+                            true
+                        }
+                        else -> false
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text("退出应用？", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TvIdleText)
+            Text(
+                "左右键选择，确定键确认。当前高亮为黄色块。",
+                fontSize = 16.sp,
+                color = TvIdleMuted,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TvFocusButton(
+                    text = "取消",
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f),
+                    selected = !selectExit,
+                )
+                TvFocusButton(
+                    text = "退出",
+                    onClick = onConfirmExit,
+                    modifier = Modifier.weight(1f),
+                    danger = true,
+                    selected = selectExit,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+        }
+    }
+}

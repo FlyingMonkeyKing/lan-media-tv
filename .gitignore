@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.iml
+android/.idea/
+*.apk
+*.ap_
+*.dex
+*.class
+
+# Captures / local
+dist/*.apk
+!dist/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+
+# Secrets / local env
+.env
+*.local.env

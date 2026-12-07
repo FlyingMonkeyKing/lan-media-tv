@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>电视网页遥控</title>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --panel: #1a2030;
+      --text: #eef2f8;
+      --muted: #9aa6b8;
+      --accent: #3d8bff;
+      --ok: #2fbf71;
+      --err: #e35d5d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      background:
+        radial-gradient(900px 500px at 10% -10%, #1e3a6e 0%, transparent 55%),
+        radial-gradient(700px 400px at 100% 0%, #16324f 0%, transparent 50%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .card {
+      width: min(520px, 100%);
+      background: color-mix(in srgb, var(--panel) 92%, transparent);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 28px 24px 24px;
+      backdrop-filter: blur(10px);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.45rem;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    .sub {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    input[type="url"], input[type="text"] {
+      width: 100%;
+      min-height: 52px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #0c1018;
+      color: var(--text);
+      font-size: 16px;
+      padding: 12px 14px;
+      outline: none;
+    }
+    input:focus {
+      border-color: color-mix(in srgb, var(--accent) 70%, white);
+      box-shadow: 0 0 0 3px rgba(61,139,255,0.25);
+    }
+    button {
+      margin-top: 14px;
+      width: 100%;
+      min-height: 52px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: white;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .status {
+      margin-top: 16px;
+      min-height: 1.4em;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .current {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.88rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .current strong { color: var(--text); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>在电视上打开网页</h1>
+    <p class="sub">输入网址后点提交，电视 App 会立刻加载该页面。手机与电视需在同一 Wi‑Fi。</p>
+    <form id="form">
+      <label for="url">网页链接</label>
+      <input id="url" name="url" type="url" inputmode="url" autocomplete="url"
+             placeholder="例如 https://www.bilibili.com" required />
+      <button id="submit" type="submit">提交到电视</button>
+    </form>
+    <div id="status" class="status" aria-live="polite"></div>
+    <div class="current">当前电视页面：<strong id="current">—</strong></div>
+  </main>
+  <script>
+    const form = document.getElementById('form');
+    const urlInput = document.getElementById('url');
+    const statusEl = document.getElementById('status');
+    const currentEl = document.getElementById('current');
+    const submitBtn = document.getElementById('submit');
+
+    function setStatus(text, kind) {
+      statusEl.textContent = text || '';
+      statusEl.className = 'status' + (kind ? ' ' + kind : '');
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        currentEl.textContent = data.currentUrl || '尚未打开网页';
+      } catch (_) {
+        currentEl.textContent = '无法连接电视';
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = urlInput.value.trim();
+      if (!url) {
+        setStatus('请输入网址', 'err');
+        return;
+      }
+      submitBtn.disabled = true;
+      setStatus('正在发送…');
+      try {
+        const res = await fetch('/api/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || '提交失败');
+        }
+        setStatus('已发送到电视：' + data.url, 'ok');
+        currentEl.textContent = data.url;
+      } catch (err) {
+        setStatus(err.message || '提交失败', 'err');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    refreshStatus();
+    setInterval(refreshStatus, 4000);
+  </script>
+</body>
+</html>
