@@ -32,10 +32,8 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -56,6 +54,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -130,51 +129,28 @@ fun LanMediaApp(onExitApp: () -> Unit) {
     }
 
     updateDialog?.let { meta ->
-        AlertDialog(
-            onDismissRequest = { if (!downloadingUpdate) updateDialog = null },
-            title = { Text("发现新版本 ${meta.version}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("当前：${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）")
-                    if (meta.changeNotes.isNotEmpty()) {
-                        meta.changeNotes.forEach { Text("· $it") }
+        TvUpdateConfirmDialog(
+            meta = meta,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            downloading = downloadingUpdate,
+            downloadProgress = downloadProgress,
+            onDismiss = { if (!downloadingUpdate) updateDialog = null },
+            onInstall = {
+                scope.launch {
+                    downloadingUpdate = true
+                    downloadProgress = 0f
+                    val apk = AppUpdate.downloadApk(context, meta.apkUrl) { w, t ->
+                        downloadProgress = if (t > 0) w.toFloat() / t else 0f
                     }
-                    if (downloadingUpdate) {
-                        LinearProgressIndicator(
-                            progress = { downloadProgress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    downloadingUpdate = false
+                    apk.onSuccess { file ->
+                        updateDialog = null
+                        AppUpdate.installApk(context, file)
+                    }.onFailure {
+                        updateStatus = it.message ?: "下载失败"
                     }
                 }
-            },
-            confirmButton = {
-                TvFocusButton(
-                    text = if (downloadingUpdate) "下载中…" else "下载并安装",
-                    onClick = {
-                        scope.launch {
-                            downloadingUpdate = true
-                            downloadProgress = 0f
-                            val apk = AppUpdate.downloadApk(context, meta.apkUrl) { w, t ->
-                                downloadProgress = if (t > 0) w.toFloat() / t else 0f
-                            }
-                            downloadingUpdate = false
-                            apk.onSuccess { file ->
-                                updateDialog = null
-                                AppUpdate.installApk(context, file)
-                            }.onFailure {
-                                updateStatus = it.message ?: "下载失败"
-                            }
-                        }
-                    },
-                    enabled = !downloadingUpdate,
-                )
-            },
-            dismissButton = {
-                TvFocusButton(
-                    text = "稍后",
-                    onClick = { updateDialog = null },
-                    enabled = !downloadingUpdate,
-                )
             },
         )
     }
@@ -383,16 +359,17 @@ private fun MediaModeApp(
                 onRefresh = { reloadBrowse(currentPath) },
                 onSettings = { screen = Screen.Settings },
                 onOpen = { entry ->
-                    when (entry.type) {
-                        "dir" -> reloadBrowse(entry.path)
-                        "image" -> {
+                    when (entry.type.lowercase()) {
+                        "image", "img", "photo" -> {
                             selectedFile = entry
                             screen = Screen.Image
                         }
-                        "video" -> {
+                        "video", "movie", "media" -> {
                             selectedFile = entry
                             screen = Screen.Video
                         }
+                        // dir / folder / drive / 其它未知一律当目录进（H 盘等）
+                        else -> reloadBrowse(entry.path)
                     }
                 },
                 onBack = {
@@ -548,6 +525,14 @@ private fun TvToolbarButton(
                 indication = null,
                 onClick = onClick,
             )
+            .onPreviewKeyEvent { e ->
+                if (isTvConfirmKey(e)) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

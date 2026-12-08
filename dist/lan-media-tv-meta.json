@@ -1,13 +1,13 @@
 {
   "available": true,
-  "version": "1.0.7",
-  "versionCode": 8,
-  "builtAt": "2026-12-08 00:09:44 +0800",
+  "version": "1.0.8",
+  "versionCode": 9,
+  "builtAt": "2026-12-08 21:58:09 +08:00",
   "packageId": "com.yunswing.lanmedia",
   "apkUrl": "https://swingbook.cn/ios-beta/lan-media-tv.apk",
   "changeNotes": [
-    "退出确认框可用左右键切换取消/退出",
-    "访问电脑顶栏返回/刷新/设置可用遥控左右选择",
-    "网页浏览时返回键只在浏览器内后退，不再直接退回上一级"
+    "升级弹窗可用左右键切换稍后/下载并安装",
+    "影库列表确定键可打开文件夹（含 H 盘等）",
+    "检查更新域名解析失败时自动改走工具服 IP，错误提示改为中文"
   ]
 }

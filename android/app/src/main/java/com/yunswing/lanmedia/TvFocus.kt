@@ -1,5 +1,6 @@
 package com.yunswing.lanmedia
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,8 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -46,6 +51,24 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+
+/** 小米等电视遥控器中间键/确定键：部分机型不走 Compose clickable，需显式拦截 */
+fun isTvConfirmKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    when (event.key) {
+        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> return true
+    }
+    return when (event.nativeKeyEvent.keyCode) {
+        AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+        AndroidKeyEvent.KEYCODE_ENTER,
+        AndroidKeyEvent.KEYCODE_NUMPAD_ENTER,
+        AndroidKeyEvent.KEYCODE_BUTTON_A,
+        AndroidKeyEvent.KEYCODE_BUTTON_SELECT,
+        AndroidKeyEvent.KEYCODE_SPACE,
+        -> true
+        else -> false
+    }
+}
 
 /** 电视遥控器选中：高对比黄底，远距离也看得清 */
 val TvFocusFill = Color(0xFFFFE14A)
@@ -93,6 +116,14 @@ fun TvFocusRow(
                 indication = null,
                 onClick = onClick,
             )
+            .onPreviewKeyEvent { e ->
+                if (enabled && isTvConfirmKey(e)) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .padding(horizontal = 18.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -151,6 +182,14 @@ fun TvFocusButton(
                 indication = null,
                 onClick = onClick,
             )
+            .onPreviewKeyEvent { e ->
+                if (enabled && isTvConfirmKey(e)) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -248,11 +287,14 @@ fun TvExitConfirmDialog(
                             selectExit = true
                             true
                         }
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            if (selectExit) onConfirmExit() else onCancel()
-                            true
+                        else -> {
+                            if (isTvConfirmKey(e)) {
+                                if (selectExit) onConfirmExit() else onCancel()
+                                true
+                            } else {
+                                false
+                            }
                         }
-                        else -> false
                     }
                 },
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -282,6 +324,124 @@ fun TvExitConfirmDialog(
                 )
             }
             Spacer(Modifier.height(2.dp))
+        }
+    }
+}
+
+@Composable
+fun TvUpdateConfirmDialog(
+    meta: UpdateMeta,
+    currentVersionName: String,
+    currentVersionCode: Int,
+    downloading: Boolean,
+    downloadProgress: Float,
+    onInstall: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // 与退出框同理：Dialog 上 Compose 焦点左右跳不过去，用左右键改选中态
+    var selectInstall by remember { mutableStateOf(true) }
+    val dialogFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { dialogFocus.requestFocus() }
+    }
+    Dialog(
+        onDismissRequest = { if (!downloading) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !downloading,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(min = 460.dp, max = 640.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1B2130))
+                .border(2.dp, TvIdleBorder, RoundedCornerShape(20.dp))
+                .padding(28.dp)
+                .focusRequester(dialogFocus)
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (downloading) return@onPreviewKeyEvent true
+                    when (e.key) {
+                        Key.DirectionLeft -> {
+                            selectInstall = false
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            selectInstall = true
+                            true
+                        }
+                        else -> {
+                            if (isTvConfirmKey(e)) {
+                                if (selectInstall) onInstall() else onDismiss()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                "发现新版本 ${meta.version}",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = TvIdleText,
+            )
+            Text(
+                "当前：$currentVersionName（$currentVersionCode）",
+                fontSize = 16.sp,
+                color = TvIdleMuted,
+            )
+            if (meta.changeNotes.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    meta.changeNotes.forEach { note ->
+                        Text("· $note", fontSize = 16.sp, color = TvIdleText)
+                    }
+                }
+            }
+            if (downloading) {
+                LinearProgressIndicator(
+                    progress = { downloadProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("正在下载…", fontSize = 15.sp, color = TvIdleMuted)
+            } else {
+                Text(
+                    "左右键选择「稍后 / 下载并安装」，确定键确认。",
+                    fontSize = 15.sp,
+                    color = TvIdleMuted,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TvFocusButton(
+                    text = "稍后",
+                    onClick = { if (!downloading) onDismiss() },
+                    modifier = Modifier.weight(1f),
+                    enabled = !downloading,
+                    selected = !selectInstall,
+                )
+                TvFocusButton(
+                    text = if (downloading) "下载中…" else "下载并安装",
+                    onClick = { if (!downloading) onInstall() },
+                    modifier = Modifier.weight(1f),
+                    enabled = !downloading,
+                    selected = selectInstall,
+                )
+            }
         }
     }
 }
