@@ -1,6 +1,7 @@
 package com.yunswing.lanmedia
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,9 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -44,6 +50,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,6 +77,13 @@ fun isTvConfirmKey(event: KeyEvent): Boolean {
     }
 }
 
+/** 返回键：退出输入态时用，避免误退整页 */
+fun isTvBackKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.Back || event.key == Key.Escape) return true
+    return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK
+}
+
 /** 电视遥控器选中：高对比黄底，远距离也看得清 */
 val TvFocusFill = Color(0xFFFFE14A)
 val TvFocusBorder = Color(0xFFFFFFFF)
@@ -86,6 +100,129 @@ fun rememberTvFocusState(): Pair<MutableInteractionSource, Boolean> {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     return interaction to focused
+}
+
+/**
+ * 电视输入框：遥控器上下只「选中」黄框，按中间确定键才进入编辑；
+ * 编辑中按返回只退出输入，不离开当前页。
+ */
+@Composable
+fun TvOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    focusRequester: FocusRequester? = null,
+) {
+    var editing by remember { mutableStateOf(false) }
+    val (interaction, wrapperFocused) = rememberTvFocusState()
+    val fieldFocus = remember { FocusRequester() }
+    val internalWrapperFocus = remember { FocusRequester() }
+    val wrapperFocus = focusRequester ?: internalWrapperFocus
+    val keyboard = LocalSoftwareKeyboardController.current
+    val highlight = wrapperFocused || editing
+    val shape = RoundedCornerShape(14.dp)
+
+    fun startEditing() {
+        if (!editing) editing = true
+    }
+
+    fun stopEditing() {
+        if (!editing) return
+        editing = false
+        keyboard?.hide()
+        runCatching { wrapperFocus.requestFocus() }
+    }
+
+    BackHandler(enabled = editing) { stopEditing() }
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            delay(16)
+            runCatching { fieldFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .focusRequester(wrapperFocus)
+            .focusProperties { canFocus = !editing }
+            .focusable(enabled = !editing, interactionSource = interaction)
+            .scale(if (highlight) 1.02f else 1f)
+            .clip(shape)
+            .background(if (highlight) Color(0xFF2A3348) else Color(0xFF1A2030))
+            .border(
+                width = if (highlight) 4.dp else 2.dp,
+                color = if (highlight) TvFocusBorder else TvIdleBorder,
+                shape = shape,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = { startEditing() },
+            )
+            .onPreviewKeyEvent { e ->
+                when {
+                    !editing && isTvConfirmKey(e) -> {
+                        startEditing()
+                        true
+                    }
+                    editing && isTvBackKey(e) -> {
+                        stopEditing()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = if (editing) "输入中 · 返回键结束编辑" else "选中后按确定键开始输入",
+            fontSize = 13.sp,
+            color = if (highlight) TvFocusFill else TvIdleMuted,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(fieldFocus)
+                .focusProperties { canFocus = editing }
+                .onFocusChanged { state ->
+                    if (editing && !state.isFocused) {
+                        editing = false
+                        keyboard?.hide()
+                    }
+                }
+                .onPreviewKeyEvent { e ->
+                    if (editing && isTvBackKey(e)) {
+                        stopEditing()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            singleLine = singleLine,
+            readOnly = !editing,
+            keyboardOptions = keyboardOptions,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TvIdleText,
+                unfocusedTextColor = TvIdleText,
+                focusedBorderColor = if (editing) TvFocusFill else TvIdleBorder,
+                unfocusedBorderColor = TvIdleBorder,
+                focusedLabelColor = TvFocusFill,
+                unfocusedLabelColor = TvIdleMuted,
+                cursorColor = TvFocusFill,
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+            ),
+        )
+    }
 }
 
 @Composable

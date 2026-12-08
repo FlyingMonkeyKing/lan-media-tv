@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -625,20 +624,22 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("主机设置", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TvIdleText)
-        Text("选中项为亮黄色。返回键回到影库。", color = TvIdleMuted)
-        OutlinedTextField(
+        Text(
+            "输入框：选中黄框后按确定键才开始输入；输入中按返回结束编辑。上下键可继续切换其他项。",
+            color = TvIdleMuted,
+        )
+        TvOutlinedTextField(
             value = host,
             onValueChange = onHost,
-            label = { Text("PC 局域网 IP（Media Desk）") },
+            label = "PC 局域网 IP（Media Desk）",
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
+            focusRequester = firstFocus,
         )
-        OutlinedTextField(
+        TvOutlinedTextField(
             value = port,
             onValueChange = onPort,
-            label = { Text("端口") },
+            label = "端口",
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         Text(
@@ -650,9 +651,7 @@ private fun SettingsScreen(
             text = if (checkingUpdate) "检查中…" else "检查更新",
             onClick = onCheckUpdate,
             enabled = !checkingUpdate,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(firstFocus),
+            modifier = Modifier.fillMaxWidth(),
         )
         if (updateStatus != null) {
             Text(updateStatus, color = TvIdleMuted)

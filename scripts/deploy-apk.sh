@@ -28,9 +28,8 @@ cat > "${DIST}/${META_NAME}" <<EOF
   "packageId": "com.yunswing.lanmedia",
   "apkUrl": "${PUBLIC_BASE}/${APK_NAME}",
   "changeNotes": [
-    "升级弹窗可用左右键切换稍后/下载并安装",
-    "影库列表确定键可打开文件夹（含 H 盘等）",
-    "检查更新域名解析失败时自动改走工具服 IP，错误提示改为中文"
+    "设置页输入框：遥控器选中后需按确定键才开始输入，上下切换不再卡住",
+    "输入中按返回只结束编辑，不会直接退出设置页"
   ]
 }
 EOF
