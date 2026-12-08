@@ -70,7 +70,30 @@
       border-color: color-mix(in srgb, var(--accent) 70%, white);
       box-shadow: 0 0 0 3px rgba(61,139,255,0.25);
     }
-    button {
+    .scheme-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .scheme-btn {
+      flex: 1;
+      margin: 0;
+      min-height: 40px;
+      width: auto;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      font-size: 0.92rem;
+      font-weight: 600;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      cursor: pointer;
+    }
+    .scheme-btn:active {
+      background: rgba(61,139,255,0.22);
+      border-color: color-mix(in srgb, var(--accent) 60%, white);
+    }
+    .submit-btn {
       margin-top: 14px;
       width: 100%;
       min-height: 52px;
@@ -82,7 +105,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    button:disabled {
+    .submit-btn:disabled {
       opacity: 0.55;
       cursor: default;
     }
@@ -112,8 +135,12 @@
     <form id="form">
       <label for="url">网页链接</label>
       <input id="url" name="url" type="url" inputmode="url" autocomplete="url"
-             placeholder="例如 https://www.bilibili.com" required />
-      <button id="submit" type="submit">提交到电视</button>
+             placeholder="例如 www.bilibili.com" required />
+      <div class="scheme-row" role="group" aria-label="协议前缀">
+        <button type="button" class="scheme-btn" data-scheme="https://">https://</button>
+        <button type="button" class="scheme-btn" data-scheme="http://">http://</button>
+      </div>
+      <button id="submit" class="submit-btn" type="submit">提交到电视</button>
     </form>
     <div id="status" class="status" aria-live="polite"></div>
     <div class="current">当前电视页面：<strong id="current">—</strong></div>
@@ -129,6 +156,21 @@
       statusEl.textContent = text || '';
       statusEl.className = 'status' + (kind ? ' ' + kind : '');
     }
+
+    function applyScheme(scheme) {
+      const raw = urlInput.value.trim();
+      const rest = raw.replace(/^(https?:)?\/\//i, '');
+      urlInput.value = scheme + rest;
+      urlInput.focus();
+      const len = urlInput.value.length;
+      try {
+        urlInput.setSelectionRange(len, len);
+      } catch (_) {}
+    }
+
+    document.querySelectorAll('.scheme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyScheme(btn.dataset.scheme));
+    });
 
     async function refreshStatus() {
       try {

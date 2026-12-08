@@ -28,8 +28,7 @@ cat > "${DIST}/${META_NAME}" <<EOF
   "packageId": "com.yunswing.lanmedia",
   "apkUrl": "${PUBLIC_BASE}/${APK_NAME}",
   "changeNotes": [
-    "设置页输入框：遥控器选中后需按确定键才开始输入，上下切换不再卡住",
-    "输入中按返回只结束编辑，不会直接退出设置页"
+    "手机遥控页：网页链接旁增加 https:// / http:// 一键前缀按钮，不用手打协议"
   ]
 }
 EOF
