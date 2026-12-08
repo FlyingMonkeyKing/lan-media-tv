@@ -97,6 +97,51 @@ fun isTvRightKey(event: KeyEvent): Boolean {
     return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
 }
 
+fun isTvUpKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.DirectionUp) return true
+    return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP
+}
+
+fun isTvDownKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.DirectionDown) return true
+    return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
+}
+
+/**
+ * 遥控器「设置 / 菜单」键：网页浏览时用来弹出操作菜单。
+ * 小米等盒子常见 KEYCODE_SETTINGS / MENU / INFO。
+ */
+fun isTvMenuOrSettingsKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    when (event.key) {
+        Key.Menu, Key.Settings -> return true
+    }
+    return when (event.nativeKeyEvent.keyCode) {
+        AndroidKeyEvent.KEYCODE_MENU,
+        AndroidKeyEvent.KEYCODE_SETTINGS,
+        AndroidKeyEvent.KEYCODE_INFO,
+        AndroidKeyEvent.KEYCODE_TV_CONTENTS_MENU,
+        AndroidKeyEvent.KEYCODE_GUIDE,
+        -> true
+        else -> false
+    }
+}
+
+/** 原生 KeyEvent 版（给 WebView OnKeyListener 用） */
+fun isTvMenuOrSettingsKeyCode(keyCode: Int): Boolean {
+    return when (keyCode) {
+        AndroidKeyEvent.KEYCODE_MENU,
+        AndroidKeyEvent.KEYCODE_SETTINGS,
+        AndroidKeyEvent.KEYCODE_INFO,
+        AndroidKeyEvent.KEYCODE_TV_CONTENTS_MENU,
+        AndroidKeyEvent.KEYCODE_GUIDE,
+        -> true
+        else -> false
+    }
+}
+
 /** 电视遥控器选中：高对比黄底，远距离也看得清 */
 val TvFocusFill = Color(0xFFFFE14A)
 val TvFocusBorder = Color(0xFFFFFFFF)

@@ -11,6 +11,8 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +25,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,13 +38,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+
+private enum class WebMenuAction {
+    BackPage,
+    Home,
+    Pairing,
+    Close,
+}
 
 @Composable
 fun WebRemoteScreen(onBackToHome: () -> Unit) {
@@ -54,6 +71,7 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
     var serverReady by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
     var showPairing by remember { mutableStateOf(true) }
+    var showBrowseMenu by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     val controlUrl = remember {
@@ -70,6 +88,7 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
                 externalLoadUrl = url
                 externalLoadSeq += 1
                 showPairing = false
+                showBrowseMenu = false
             },
             currentUrlProvider = { currentUrl },
         )
@@ -95,15 +114,50 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
         return true
     }
 
-    // 浏览中：有历史则网页后退；没有历史回到扫码页（不要吞掉返回键变成无响应）
-    BackHandler(enabled = !showPairing && !currentUrl.isNullOrBlank()) {
-        if (!tryBrowserBack()) {
-            showPairing = true
+    fun openBrowseMenu() {
+        if (!showPairing && !currentUrl.isNullOrBlank()) {
+            showBrowseMenu = true
         }
+    }
+
+    fun handleBrowseMenu(action: WebMenuAction) {
+        showBrowseMenu = false
+        when (action) {
+            WebMenuAction.BackPage -> {
+                if (!tryBrowserBack()) {
+                    showPairing = true
+                }
+            }
+            WebMenuAction.Home -> onBackToHome()
+            WebMenuAction.Pairing -> showPairing = true
+            WebMenuAction.Close -> {
+                // 关掉菜单，焦点回到 WebView
+                webViewRef?.requestFocus()
+            }
+        }
+    }
+
+    // 浏览中：返回键优先网页后退；没有历史则打开菜单（不要直接吞掉导致出不去）
+    BackHandler(enabled = !showPairing && !currentUrl.isNullOrBlank() && !showBrowseMenu) {
+        if (!tryBrowserBack()) {
+            openBrowseMenu()
+        }
+    }
+
+    BackHandler(enabled = showBrowseMenu) {
+        showBrowseMenu = false
+        webViewRef?.requestFocus()
     }
 
     BackHandler(enabled = showPairing || currentUrl.isNullOrBlank()) {
         onBackToHome()
+    }
+
+    if (showBrowseMenu) {
+        WebBrowseMenuDialog(
+            canGoBack = webViewRef?.canGoBack() == true,
+            onAction = { handleBrowseMenu(it) },
+        )
     }
 
     Box(
@@ -115,14 +169,19 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
             WebPane(
                 externalUrl = externalLoadUrl ?: currentUrl!!,
                 loadSeq = externalLoadSeq,
+                menuOpen = showBrowseMenu,
                 onWebViewReady = { webViewRef = it },
                 onUrlLoaded = { loaded ->
                     if (currentUrl != loaded) currentUrl = loaded
                 },
                 onBrowserBackKey = {
                     if (!tryBrowserBack()) {
-                        showPairing = true
+                        openBrowseMenu()
                     }
+                    true
+                },
+                onMenuKey = {
+                    openBrowseMenu()
                     true
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -139,27 +198,106 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
                 onBackHome = onBackToHome,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            Row(
+        } else if (!showBrowseMenu) {
+            // 右上角只做提示：WebView 会抢走焦点，按钮用遥控器点不到
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(20.dp)
+                    .background(Color(0xCC1A2030), RoundedCornerShape(12.dp))
+                    .border(1.dp, Color(0xFF4A5568), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Button(
-                    onClick = { showPairing = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xCC1A2030),
-                        contentColor = Color(0xFFF2F4F8),
-                    ),
-                ) { Text("扫码换页") }
-                Button(
-                    onClick = onBackToHome,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xCC1A2030),
-                        contentColor = Color(0xFFF2F4F8),
-                    ),
-                ) { Text("返回首页") }
+                Text(
+                    text = "按遥控器「设置」键打开菜单\n（返回上一页 / 返回首页）",
+                    color = Color(0xFFF2F4F8),
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebBrowseMenuDialog(
+    canGoBack: Boolean,
+    onAction: (WebMenuAction) -> Unit,
+) {
+    val items = remember(canGoBack) {
+        buildList {
+            add(WebMenuAction.BackPage to if (canGoBack) "返回上一页" else "返回上一页（无历史，将回扫码页）")
+            add(WebMenuAction.Home to "返回首页")
+            add(WebMenuAction.Pairing to "扫码换页")
+            add(WebMenuAction.Close to "继续浏览")
+        }
+    }
+    var selected by remember { mutableIntStateOf(if (canGoBack) 0 else 1) }
+    val dialogFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { dialogFocus.requestFocus() }
+    }
+
+    Dialog(
+        onDismissRequest = { onAction(WebMenuAction.Close) },
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(min = 460.dp, max = 640.dp)
+                .background(Color(0xFF1B2130), RoundedCornerShape(20.dp))
+                .border(2.dp, TvIdleBorder, RoundedCornerShape(20.dp))
+                .padding(28.dp)
+                .focusRequester(dialogFocus)
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when {
+                        isTvUpKey(e) -> {
+                            selected = (selected - 1 + items.size) % items.size
+                            true
+                        }
+                        isTvDownKey(e) -> {
+                            selected = (selected + 1) % items.size
+                            true
+                        }
+                        isTvConfirmKey(e) -> {
+                            onAction(items[selected].first)
+                            true
+                        }
+                        isTvBackKey(e) || isTvMenuOrSettingsKey(e) -> {
+                            onAction(WebMenuAction.Close)
+                            true
+                        }
+                        else -> false
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "网页操作",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = TvIdleText,
+            )
+            Text(
+                "上下键选择，确定键确认。再按设置键可关闭。",
+                fontSize = 15.sp,
+                color = TvIdleMuted,
+            )
+            items.forEachIndexed { index, (_, label) ->
+                TvFocusButton(
+                    text = label,
+                    onClick = { onAction(items[index].first) },
+                    modifier = Modifier.fillMaxWidth(),
+                    selected = selected == index,
+                    danger = items[index].first == WebMenuAction.Home,
+                )
             }
         }
     }
@@ -177,6 +315,11 @@ private fun PairingOverlay(
 ) {
     val qrBitmap = remember(controlUrl) {
         runCatching { QrEncoder.encode(controlUrl, 640) }.getOrNull()
+    }
+    val homeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { homeFocus.requestFocus() }
     }
 
     Box(
@@ -229,19 +372,21 @@ private fun PairingOverlay(
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!currentUrl.isNullOrBlank()) {
-                        Button(onClick = onContinue) { Text("继续浏览当前网页") }
+                        TvFocusButton(
+                            text = "继续浏览当前网页",
+                            onClick = onContinue,
+                        )
                     }
-                    Button(
+                    TvFocusButton(
+                        text = "返回首页",
                         onClick = onBackHome,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2A3348),
-                            contentColor = Color(0xFFF2F4F8),
-                        ),
-                    ) { Text("返回首页") }
+                        modifier = Modifier.focusRequester(homeFocus),
+                        danger = true,
+                    )
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    text = "手机与电视须在同一 Wi‑Fi。若扫不开，可在手机浏览器手动输入上方地址。浏览中遥控器返回只在网页内后退。",
+                    text = "浏览网页时：按遥控器「设置」键打开菜单（返回上一页 / 返回首页 / 扫码换页）。返回键优先网页后退。",
                     fontSize = 15.sp,
                     color = Color(0xFF7E889C),
                 )
@@ -280,9 +425,11 @@ private fun PairingOverlay(
 private fun WebPane(
     externalUrl: String,
     loadSeq: Int,
+    menuOpen: Boolean,
     onWebViewReady: (WebView) -> Unit,
     onUrlLoaded: (String) -> Unit,
     onBrowserBackKey: () -> Boolean,
+    onMenuKey: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
@@ -311,11 +458,11 @@ private fun WebPane(
                 }
                 setOnKeyListener { _, keyCode, event ->
                     if (event.action != AndroidKeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                    if (keyCode == AndroidKeyEvent.KEYCODE_BACK || keyCode == AndroidKeyEvent.KEYCODE_ESCAPE) {
-                        // 必须消费事件，否则部分电视盒既不后退也不交给 Compose BackHandler
-                        onBrowserBackKey()
-                    } else {
-                        false
+                    when {
+                        keyCode == AndroidKeyEvent.KEYCODE_BACK ||
+                            keyCode == AndroidKeyEvent.KEYCODE_ESCAPE -> onBrowserBackKey()
+                        isTvMenuOrSettingsKeyCode(keyCode) -> onMenuKey()
+                        else -> false
                     }
                 }
                 onWebViewReady(this)
@@ -330,7 +477,8 @@ private fun WebPane(
                 view.tag = loadSeq
                 view.loadUrl(externalUrl)
             }
-            if (!view.hasFocus()) {
+            // 菜单打开时不要抢焦点；关掉菜单后把焦点还回来
+            if (!menuOpen && !view.hasFocus()) {
                 view.requestFocus()
             }
         },
