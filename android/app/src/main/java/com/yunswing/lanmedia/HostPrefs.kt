@@ -10,19 +10,21 @@ class HostPrefs(context: Context) {
     }
 
     /**
-     * 旧版默认写错了 Media Desk 地址（190 / 29:8765），升级后一次性迁到当前 BuildConfig 默认。
-     * 用户之后若手动改回其它 IP/端口，不会再被覆盖。
+     * 历史默认写错过：190 / 29:8765 / 后又误把 .29 当 legacy 迁到 .28。
+     * V5：把已知错误默认迁到当前 BuildConfig 默认（192.168.31.29:8091）。
      */
     private fun migrateLegacyDefaults() {
-        if (prefs.getBoolean(KEY_MIGRATED_V4, false)) return
+        if (prefs.getBoolean(KEY_MIGRATED_V5, false)) return
         val savedHost = prefs.getString("host", null)
         val hasPort = prefs.contains("port")
         val savedPort = if (hasPort) prefs.getInt("port", LEGACY_PORT) else null
-        val hostIsLegacy = savedHost.isNullOrBlank() || savedHost in LEGACY_HOSTS
-        val portIsLegacy = savedPort == null || savedPort == LEGACY_PORT
-        val editor = prefs.edit().putBoolean(KEY_MIGRATED_V4, true)
-        if (hostIsLegacy) editor.putString("host", BuildConfig.DEFAULT_HOST)
-        if (portIsLegacy) editor.putInt("port", BuildConfig.DEFAULT_PORT)
+        val hostIsBad = savedHost.isNullOrBlank() || savedHost in BAD_HOSTS
+        val portIsBad = savedPort == null || savedPort == LEGACY_PORT
+        val editor = prefs.edit()
+            .putBoolean(KEY_MIGRATED_V5, true)
+            .putBoolean(KEY_MIGRATED_V4, true)
+        if (hostIsBad) editor.putString("host", BuildConfig.DEFAULT_HOST)
+        if (portIsBad) editor.putInt("port", BuildConfig.DEFAULT_PORT)
         editor.apply()
     }
 
@@ -42,12 +44,18 @@ class HostPrefs(context: Context) {
             .putString("host", host.trim())
             .putInt("port", port)
             .putBoolean(KEY_MIGRATED_V4, true)
+            .putBoolean(KEY_MIGRATED_V5, true)
             .apply()
     }
 
     companion object {
         private const val KEY_MIGRATED_V4 = "host_migrated_v4"
+        private const val KEY_MIGRATED_V5 = "host_migrated_v5"
         private const val LEGACY_PORT = 8765
-        private val LEGACY_HOSTS = setOf("192.168.31.190", "192.168.31.29")
+        /** 已知无效/历史错误默认，升级时覆盖为 BuildConfig.DEFAULT_HOST */
+        private val BAD_HOSTS = setOf(
+            "192.168.31.190",
+            "192.168.31.28", // V4 误迁目标；本机 MediaDesk 在 .29
+        )
     }
 }

@@ -18,10 +18,16 @@ data class BrowseResult(
     val entries: List<MediaEntry>,
 )
 
-class LanApi(private val host: String, private val port: Int) {
+class LanApi(
+    private val host: String,
+    private val port: Int,
+    connectTimeoutSec: Long = 8,
+    readTimeoutSec: Long = 30,
+) {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(connectTimeoutSec, TimeUnit.SECONDS)
+        .readTimeout(readTimeoutSec, TimeUnit.SECONDS)
+        .callTimeout(connectTimeoutSec + 2, TimeUnit.SECONDS)
         .build()
 
     private fun baseUrl() = "http://$host:$port"

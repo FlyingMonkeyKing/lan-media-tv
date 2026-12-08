@@ -1,15 +1,13 @@
 {
     "available":  true,
-    "version":  "1.0.11",
-    "versionCode":  12,
-    "builtAt":  "2026-12-08 22:47:13 +08:00",
+    "version":  "1.0.13",
+    "versionCode":  14,
+    "builtAt":  "2026-12-09 00:50:59 +08:00",
     "packageId":  "com.yunswing.lanmedia",
     "apkUrl":  "https://swingbook.cn/ios-beta/lan-media-tv.apk",
     "changeNotes":  [
-                        "修复媒体浏览：视频/图片按 kind 打开，不再被当成文件夹",
-                        "修复播放地址：改用 MediaDesk /api/file 流式 Range 播放",
-                        "检查更新优先走工具服 IP，避免电视 DNS Unable to resolve host",
-                        "升级对话框左右键兼容原生 DPAD；网页返回键可退历史或回扫码页",
-                        "MediaDesk 局域网隐藏令牌；视频默认原画流式并自动播放"
+                        "首页改为上下键选中+确定进入，修复网页端/检查更新误进影库",
+                        "默认 MediaDesk 改为 192.168.31.29；纠正把 .29 误迁成 .28 的问题",
+                        "进影库自动探测局域网可用 MediaDesk，失败提示更明确"
                     ]
 }

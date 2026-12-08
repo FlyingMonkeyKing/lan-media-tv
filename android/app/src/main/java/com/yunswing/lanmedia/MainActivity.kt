@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -196,10 +197,33 @@ private fun HomeScreen(
     onWeb: () -> Unit,
     onCheckUpdate: () -> Unit,
 ) {
-    val mediaFocus = remember { FocusRequester() }
+    // 不用 Compose 焦点链：部分电视盒焦点显示与确定键命中不一致，会误进媒体端。
+    // 改为上下键改选中下标，确定键只执行当前项。
+    data class HomeItem(
+        val title: String,
+        val subtitle: String,
+        val icon: androidx.compose.ui.graphics.vector.ImageVector,
+        val actionLabel: String,
+        val enabled: Boolean,
+        val onClick: () -> Unit,
+    )
+    val items = listOf(
+        HomeItem("媒体端", "浏览电脑影库（默认）", Icons.Default.VideoLibrary, "进入", true, onMedia),
+        HomeItem("网页端", "扫码用手机投网页到电视", Icons.Default.Language, "进入", true, onWeb),
+        HomeItem(
+            title = if (checkingUpdate) "检查更新中…" else "检查更新",
+            subtitle = "当前版本 $appVersion",
+            icon = Icons.Default.SystemUpdate,
+            actionLabel = "检查",
+            enabled = !checkingUpdate,
+            onClick = onCheckUpdate,
+        ),
+    )
+    var selected by remember { mutableStateOf(0) }
+    val panelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(80)
-        runCatching { mediaFocus.requestFocus() }
+        runCatching { panelFocus.requestFocus() }
     }
 
     Box(
@@ -212,7 +236,26 @@ private fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 760.dp)
                 .padding(32.dp)
-                .focusGroup(),
+                .focusRequester(panelFocus)
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    when {
+                        isTvUpKey(e) -> {
+                            selected = (selected - 1 + items.size) % items.size
+                            true
+                        }
+                        isTvDownKey(e) -> {
+                            selected = (selected + 1) % items.size
+                            true
+                        }
+                        isTvConfirmKey(e) -> {
+                            val item = items[selected]
+                            if (item.enabled) item.onClick()
+                            true
+                        }
+                        else -> false
+                    }
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -223,32 +266,25 @@ private fun HomeScreen(
                 color = TvIdleText,
             )
             Text(
-                text = "遥控器上下移动，当前选中为亮黄色。默认推荐媒体端。",
+                text = "上下键选择，确定键进入。当前高亮为黄色。",
                 fontSize = 18.sp,
                 color = TvIdleMuted,
             )
             Spacer(Modifier.height(8.dp))
-            TvHomeCard(
-                title = "媒体端",
-                subtitle = "浏览电脑影库（默认）",
-                icon = Icons.Default.VideoLibrary,
-                onClick = onMedia,
-                modifier = Modifier.focusRequester(mediaFocus),
-            )
-            TvHomeCard(
-                title = "网页端",
-                subtitle = "扫码用手机投网页到电视",
-                icon = Icons.Default.Language,
-                onClick = onWeb,
-            )
-            TvHomeCard(
-                title = if (checkingUpdate) "检查更新中…" else "检查更新",
-                subtitle = "当前版本 $appVersion",
-                icon = Icons.Default.SystemUpdate,
-                onClick = onCheckUpdate,
-                enabled = !checkingUpdate,
-                actionLabel = "检查",
-            )
+            items.forEachIndexed { index, item ->
+                TvHomeCard(
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    icon = item.icon,
+                    onClick = {
+                        selected = index
+                        if (item.enabled) item.onClick()
+                    },
+                    enabled = item.enabled,
+                    actionLabel = item.actionLabel,
+                    selected = selected == index,
+                )
+            }
             if (!updateStatus.isNullOrBlank()) {
                 Text(text = updateStatus, color = TvIdleMuted, fontSize = 15.sp)
             }
@@ -290,13 +326,38 @@ private fun MediaModeApp(
                 currentPath = it.path
                 entries = it.entries
             }.onFailure {
-                error = it.message ?: "无法连接主机"
+                val port = portText.toIntOrNull() ?: BuildConfig.DEFAULT_PORT
+                error = "无法连接 ${host.trim()}:$port（${it.message ?: "MediaDesk 未响应"}）。请确认 PC 已启动 MediaDesk，或到设置里改 IP。"
                 entries = emptyList()
             }
         }
     }
 
-    LaunchedEffect(Unit) { reloadBrowse("") }
+    // 进入影库时自动探测可用 MediaDesk，避免默认 IP 写错导致「服务未启动」
+    LaunchedEffect(Unit) {
+        loading = true
+        error = null
+        val savedHost = host.trim()
+        val savedPort = portText.toIntOrNull() ?: BuildConfig.DEFAULT_PORT
+        val reachable = withContext(Dispatchers.IO) {
+            if (LanApi(savedHost, savedPort).health()) {
+                MediaHostProbe.Candidate(savedHost, savedPort)
+            } else {
+                MediaHostProbe.findReachable(savedHost, savedPort)
+            }
+        }
+        if (reachable != null) {
+            if (reachable.host != savedHost || reachable.port != savedPort) {
+                host = reachable.host
+                portText = reachable.port.toString()
+                prefs.save(reachable.host, reachable.port)
+            }
+            reloadBrowse("")
+        } else {
+            loading = false
+            error = "未发现局域网 MediaDesk（已试 $savedHost:$savedPort 等）。请确认 PC 已启动服务，或到设置填写正确 IP（当前电脑多为 192.168.31.29:8091）。"
+        }
+    }
 
     when (screen) {
         Screen.Settings -> {
@@ -643,7 +704,7 @@ private fun SettingsScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         Text(
-            "默认连接 Windows PC 的 Media Desk（192.168.31.28:8091）。",
+            "默认连接 Windows PC 的 MediaDesk（192.168.31.29:8091）。进影库时会自动探测可用主机。",
             color = TvIdleMuted,
         )
         Text("应用版本：$appVersion", color = TvIdleText)

@@ -406,10 +406,13 @@ fun TvHomeCard(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     actionLabel: String = "进入",
+    /** 首页用上下键选中时传入；为 null 则仍跟系统焦点 */
+    selected: Boolean? = null,
 ) {
     val (interaction, focused) = rememberTvFocusState()
+    val active = selected ?: focused
     TvFocusRow(
-        focused = focused,
+        focused = active,
         onClick = onClick,
         interactionSource = interaction,
         modifier = modifier,
@@ -418,26 +421,26 @@ fun TvHomeCard(
         Icon(
             icon,
             contentDescription = null,
-            tint = if (focused) TvFocusText else Color(0xFFFFE14A),
+            tint = if (active) TvFocusText else Color(0xFFFFE14A),
         )
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (focused) TvFocusText else TvIdleText,
+                color = if (active) TvFocusText else TvIdleText,
             )
             Text(
                 subtitle,
                 fontSize = 15.sp,
-                color = if (focused) Color(0xFF333333) else TvIdleMuted,
+                color = if (active) Color(0xFF333333) else TvIdleMuted,
             )
         }
         Text(
             actionLabel,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = if (focused) TvFocusText else Color(0xFFFFE14A),
+            color = if (active) TvFocusText else Color(0xFFFFE14A),
         )
     }
 }

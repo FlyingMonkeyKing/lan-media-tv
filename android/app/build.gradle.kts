@@ -12,9 +12,9 @@ android {
         applicationId = "com.yunswing.lanmedia"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.0.12"
-        buildConfigField("String", "DEFAULT_HOST", "\"192.168.31.28\"")
+        versionCode = 14
+        versionName = "1.0.13"
+        buildConfigField("String", "DEFAULT_HOST", "\"192.168.31.29\"")
         buildConfigField("int", "DEFAULT_PORT", "8091")
         buildConfigField("int", "CONTROL_PORT", "8787")
         buildConfigField(
