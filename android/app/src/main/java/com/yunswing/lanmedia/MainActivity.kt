@@ -696,14 +696,15 @@ private fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit) {
 @Composable
 private fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val player = remember {
+    // MediaDesk /api/file 支持 Range；ExoPlayer 流式播放，不要整文件下完再播
+    val player = remember(url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(url))
-            prepare()
             playWhenReady = true
+            prepare()
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(player) {
         onDispose { player.release() }
     }
     Column(Modifier.fillMaxSize().background(TvPageBg)) {

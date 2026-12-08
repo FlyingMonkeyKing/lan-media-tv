@@ -84,6 +84,19 @@ fun isTvBackKey(event: KeyEvent): Boolean {
     return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK
 }
 
+/** 左右键：部分电视盒 Compose Key 映射不准，同时认原生 DPAD */
+fun isTvLeftKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.DirectionLeft) return true
+    return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT
+}
+
+fun isTvRightKey(event: KeyEvent): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.DirectionRight) return true
+    return event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+}
+
 /** 电视遥控器选中：高对比黄底，远距离也看得清 */
 val TvFocusFill = Color(0xFFFFE14A)
 val TvFocusBorder = Color(0xFFFFFFFF)
@@ -415,23 +428,20 @@ fun TvExitConfirmDialog(
                 .focusable()
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.key) {
-                        Key.DirectionLeft -> {
+                    when {
+                        isTvLeftKey(e) -> {
                             selectExit = false
                             true
                         }
-                        Key.DirectionRight -> {
+                        isTvRightKey(e) -> {
                             selectExit = true
                             true
                         }
-                        else -> {
-                            if (isTvConfirmKey(e)) {
-                                if (selectExit) onConfirmExit() else onCancel()
-                                true
-                            } else {
-                                false
-                            }
+                        isTvConfirmKey(e) -> {
+                            if (selectExit) onConfirmExit() else onCancel()
+                            true
                         }
+                        else -> false
                     }
                 },
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -502,23 +512,20 @@ fun TvUpdateConfirmDialog(
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     if (downloading) return@onPreviewKeyEvent true
-                    when (e.key) {
-                        Key.DirectionLeft -> {
+                    when {
+                        isTvLeftKey(e) -> {
                             selectInstall = false
                             true
                         }
-                        Key.DirectionRight -> {
+                        isTvRightKey(e) -> {
                             selectInstall = true
                             true
                         }
-                        else -> {
-                            if (isTvConfirmKey(e)) {
-                                if (selectInstall) onInstall() else onDismiss()
-                                true
-                            } else {
-                                false
-                            }
+                        isTvConfirmKey(e) -> {
+                            if (selectInstall) onInstall() else onDismiss()
+                            true
                         }
+                        else -> false
                     }
                 },
             verticalArrangement = Arrangement.spacedBy(14.dp),

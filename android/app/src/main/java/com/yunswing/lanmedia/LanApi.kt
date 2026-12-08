@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 data class MediaEntry(
     val name: String,
     val path: String,
+    /** 规范化后：dir / image / video / other */
     val type: String,
 )
 
@@ -26,10 +27,9 @@ class LanApi(private val host: String, private val port: Int) {
     private fun baseUrl() = "http://$host:$port"
 
     fun fileUrl(relPath: String): String {
-        val encoded = relPath.split('/').joinToString("/") { segment ->
-            java.net.URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20")
-        }
-        return "${baseUrl()}/file/$encoded"
+        // MediaDesk 只认 /api/file?path=…（支持 Range 流式），没有 /file/ 路由
+        val encoded = java.net.URLEncoder.encode(relPath, Charsets.UTF_8.name()).replace("+", "%20")
+        return "${baseUrl()}/api/file?path=$encoded"
     }
 
     fun browse(relPath: String): Result<BrowseResult> = runCatching {
@@ -46,7 +46,7 @@ class LanApi(private val host: String, private val port: Int) {
                         MediaEntry(
                             name = o.getString("name"),
                             path = o.getString("path"),
-                            type = o.getString("type"),
+                            type = normalizeEntryType(o),
                         ),
                     )
                 }
@@ -63,4 +63,32 @@ class LanApi(private val host: String, private val port: Int) {
         val req = Request.Builder().url("${baseUrl()}/api/health").get().build()
         client.newCall(req).execute().use { it.isSuccessful }
     }.getOrDefault(false)
+
+    companion object {
+        /**
+         * MediaDesk 返回 type=file/root + kind=video/image/dir。
+         * 旧客户端只读 type，会把视频当文件夹打开。
+         */
+        fun normalizeEntryType(o: JSONObject): String {
+            val kind = o.optString("kind").lowercase()
+            val type = o.optString("type").lowercase()
+            val isDir = o.optBoolean("isDir", false) ||
+                o.optBoolean("isDirectory", false) ||
+                o.optBoolean("directory", false) ||
+                o.optBoolean("folder", false) ||
+                kind == "dir" ||
+                type == "dir" ||
+                type == "root" ||
+                type == "folder" ||
+                type == "drive"
+            if (isDir) return "dir"
+            return when {
+                kind in setOf("image", "img", "photo") || type in setOf("image", "img", "photo") -> "image"
+                kind in setOf("video", "movie", "media") || type in setOf("video", "movie", "media") -> "video"
+                kind == "audio" || type == "audio" -> "other"
+                type == "file" && kind.isNotBlank() -> kind
+                else -> type.ifBlank { kind.ifBlank { "other" } }
+            }
+        }
+    }
 }

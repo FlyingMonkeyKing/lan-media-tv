@@ -95,9 +95,11 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
         return true
     }
 
-    // 浏览中：返回键只走浏览器历史；没有历史则留在当前页（用顶栏「返回首页」离开）
+    // 浏览中：有历史则网页后退；没有历史回到扫码页（不要吞掉返回键变成无响应）
     BackHandler(enabled = !showPairing && !currentUrl.isNullOrBlank()) {
-        tryBrowserBack()
+        if (!tryBrowserBack()) {
+            showPairing = true
+        }
     }
 
     BackHandler(enabled = showPairing || currentUrl.isNullOrBlank()) {
@@ -117,7 +119,12 @@ fun WebRemoteScreen(onBackToHome: () -> Unit) {
                 onUrlLoaded = { loaded ->
                     if (currentUrl != loaded) currentUrl = loaded
                 },
-                onBrowserBackKey = { tryBrowserBack() },
+                onBrowserBackKey = {
+                    if (!tryBrowserBack()) {
+                        showPairing = true
+                    }
+                    true
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -303,9 +310,9 @@ private fun WebPane(
                     }
                 }
                 setOnKeyListener { _, keyCode, event ->
-                    if (event.action == AndroidKeyEvent.ACTION_DOWN &&
-                        (keyCode == AndroidKeyEvent.KEYCODE_BACK || keyCode == AndroidKeyEvent.KEYCODE_ESCAPE)
-                    ) {
+                    if (event.action != AndroidKeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                    if (keyCode == AndroidKeyEvent.KEYCODE_BACK || keyCode == AndroidKeyEvent.KEYCODE_ESCAPE) {
+                        // 必须消费事件，否则部分电视盒既不后退也不交给 Compose BackHandler
                         onBrowserBackKey()
                     } else {
                         false

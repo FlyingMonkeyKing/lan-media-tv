@@ -35,15 +35,18 @@ object AppUpdate {
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
-    /** 域名解析失败时走工具服直连 IP（电视盒 DNS 常挂） */
+    /**
+     * 电视盒 DNS 经常挂（Unable to resolve host）。
+     * 先试工具服 IP，再试域名；避免错误信息一直停在 DNS 失败上。
+     */
     private val metaUrls = listOf(
-        BuildConfig.UPDATE_META_URL,
         "http://1.116.121.227/ios-beta/lan-media-tv-meta.json",
+        BuildConfig.UPDATE_META_URL,
     )
 
     private val apkFallbackUrls = listOf(
-        BuildConfig.UPDATE_APK_URL,
         "http://1.116.121.227/ios-beta/lan-media-tv.apk",
+        BuildConfig.UPDATE_APK_URL,
     )
 
     private fun apkCacheFile(context: Context): File {
