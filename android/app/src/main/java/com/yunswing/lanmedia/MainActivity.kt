@@ -457,17 +457,28 @@ private fun BrowseScreen(
     onOpen: (MediaEntry) -> Unit,
     onBack: () -> Unit,
 ) {
-    val toolbarFocus = remember { FocusRequester() }
+    val refreshFocus = remember { FocusRequester() }
     val firstItemFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    // 进子目录后若焦点落到「返回」，确定键残留会立刻退出甚至回首页。短暂锁住顶栏点击。
+    var toolbarLockedUntil by remember { mutableStateOf(0L) }
+    fun toolbarClick(action: () -> Unit) {
+        if (android.os.SystemClock.uptimeMillis() < toolbarLockedUntil) return
+        action()
+    }
+    fun openEntry(entry: MediaEntry) {
+        toolbarLockedUntil = android.os.SystemClock.uptimeMillis() + 700
+        onOpen(entry)
+    }
 
     LaunchedEffect(entries, loading, error) {
-        delay(120)
+        delay(160)
         if (!loading && error == null && entries.isNotEmpty()) {
             runCatching { firstItemFocus.requestFocus() }
-            listState.animateScrollToItem(0)
-        } else {
-            runCatching { toolbarFocus.requestFocus() }
+            runCatching { listState.animateScrollToItem(0) }
+        } else if (!loading) {
+            // 空目录/出错时焦点到「刷新」，绝不要默认落到「返回」
+            runCatching { refreshFocus.requestFocus() }
         }
     }
 
@@ -482,13 +493,20 @@ private fun BrowseScreen(
                 .fillMaxWidth()
                 .background(Color(0xFF161B26))
                 .padding(horizontal = 12.dp, vertical = 10.dp)
-                .focusRequester(toolbarFocus)
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val toList = Modifier.focusProperties { down = firstItemFocus }
-            TvToolbarButton(label = "返回", modifier = toList, onClick = onBack)
+            val toList = Modifier.focusProperties {
+                down = if (entries.isNotEmpty() && !loading && error == null) {
+                    firstItemFocus
+                } else {
+                    refreshFocus
+                }
+            }
+            // 「返回」放右侧，降低进目录后误触概率
+            TvToolbarButton(label = "刷新", modifier = toList.focusRequester(refreshFocus), onClick = { toolbarClick(onRefresh) })
+            TvToolbarButton(label = "设置", modifier = toList, onClick = { toolbarClick(onSettings) })
             Box(modifier = Modifier.weight(1f)) {
                 Column {
                     Text(
@@ -506,8 +524,7 @@ private fun BrowseScreen(
                     )
                 }
             }
-            TvToolbarButton(label = "刷新", modifier = toList, onClick = onRefresh)
-            TvToolbarButton(label = "设置", modifier = toList, onClick = onSettings)
+            TvToolbarButton(label = "返回", modifier = toList, onClick = { toolbarClick(onBack) })
         }
 
         Box(
@@ -538,19 +555,19 @@ private fun BrowseScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .focusGroup()
-                            .focusProperties { up = toolbarFocus }
+                            .focusProperties { up = refreshFocus }
                             .padding(vertical = 10.dp),
                     ) {
                         itemsIndexed(entries, key = { _, item -> item.path }) { index, entry ->
                             EntryRow(
                                 entry = entry,
-                                onOpen = { onOpen(entry) },
+                                onOpen = { openEntry(entry) },
                                 modifier = if (index == 0) {
                                     Modifier
                                         .focusRequester(firstItemFocus)
-                                        .focusProperties { up = toolbarFocus }
+                                        .focusProperties { up = refreshFocus }
                                 } else {
-                                    Modifier.focusProperties { up = toolbarFocus }
+                                    Modifier.focusProperties { up = refreshFocus }
                                 },
                             )
                         }

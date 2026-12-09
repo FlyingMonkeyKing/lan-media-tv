@@ -1,13 +1,12 @@
 {
     "available":  true,
-    "version":  "1.0.13",
-    "versionCode":  14,
-    "builtAt":  "2026-12-09 00:50:59 +08:00",
+    "version":  "1.0.14",
+    "versionCode":  15,
+    "builtAt":  "2026-12-09 10:38:40 +08:00",
     "packageId":  "com.yunswing.lanmedia",
     "apkUrl":  "https://swingbook.cn/ios-beta/lan-media-tv.apk",
     "changeNotes":  [
-                        "首页改为上下键选中+确定进入，修复网页端/检查更新误进影库",
-                        "默认 MediaDesk 改为 192.168.31.29；纠正把 .29 误迁成 .28 的问题",
-                        "进影库自动探测局域网可用 MediaDesk，失败提示更明确"
+                        "修复进 H 盘/图片/视频下载后闪回根目录或首页：避免焦点落到返回并误触",
+                        "进目录后短暂锁定顶栏；空态默认焦点到刷新而非返回"
                     ]
 }
