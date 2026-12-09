@@ -10,7 +10,23 @@ data class MediaEntry(
     val path: String,
     /** 规范化后：dir / image / video / other */
     val type: String,
+    /** 字节数；目录或未知为 null */
+    val sizeBytes: Long? = null,
 )
+
+/** 列表右侧展示用：1.2 MB / 860 KB */
+fun formatFileSize(bytes: Long?): String {
+    if (bytes == null || bytes <= 0L) return ""
+    val kb = 1024.0
+    val mb = kb * 1024
+    val gb = mb * 1024
+    return when {
+        bytes >= gb -> String.format("%.2f GB", bytes / gb)
+        bytes >= mb -> String.format("%.1f MB", bytes / mb)
+        bytes >= kb -> String.format("%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
+}
 
 data class BrowseResult(
     val path: String,
@@ -48,11 +64,13 @@ class LanApi(
             val entries = buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val sizeRaw = o.optLong("size", -1L)
                     add(
                         MediaEntry(
                             name = o.getString("name"),
                             path = o.getString("path"),
                             type = normalizeEntryType(o),
+                            sizeBytes = sizeRaw.takeIf { it > 0L },
                         ),
                     )
                 }

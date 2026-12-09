@@ -28,7 +28,10 @@ cat > "${DIST}/${META_NAME}" <<EOF
   "packageId": "com.yunswing.lanmedia",
   "apkUrl": "${PUBLIC_BASE}/${APK_NAME}",
   "changeNotes": [
-    "手机遥控页：网页链接旁增加 https:// / http:// 一键前缀按钮，不用手打协议"
+    "修复打开图片闪一下就关：预览页不再误吃确定键 KeyUp",
+    "修复影库列表往下翻后再按上键焦点乱跳/闪退",
+    "视频播放：左右键快退/快进 10 秒，确定键暂停/播放",
+    "图片与视频列表右侧显示文件大小"
   ]
 }
 EOF

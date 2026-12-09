@@ -1,12 +1,14 @@
 {
-    "available":  true,
-    "version":  "1.0.14",
-    "versionCode":  15,
-    "builtAt":  "2026-12-09 10:38:40 +08:00",
-    "packageId":  "com.yunswing.lanmedia",
+    "versionCode":  16,
+    "version":  "1.0.15",
     "apkUrl":  "https://swingbook.cn/ios-beta/lan-media-tv.apk",
+    "packageId":  "com.yunswing.lanmedia",
+    "available":  true,
     "changeNotes":  [
-                        "修复进 H 盘/图片/视频下载后闪回根目录或首页：避免焦点落到返回并误触",
-                        "进目录后短暂锁定顶栏；空态默认焦点到刷新而非返回"
-                    ]
+                        "修复打开图片闪一下就关：预览页不再误吃确定键 KeyUp",
+                        "修复影库列表往下翻后再按上键焦点乱跳/闪退",
+                        "视频播放：左右键快退/快进 10 秒，确定键暂停/播放",
+                        "图片与视频列表右侧显示文件大小"
+                    ],
+    "builtAt":  "2026-12-09 10:56:10 +08:00"
 }

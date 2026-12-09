@@ -550,12 +550,12 @@ private fun BrowseScreen(
                 )
 
                 else -> {
+                    // 只有首项把「上」链到顶栏；其余项走默认上下焦点，否则往下翻后再按上会焦点乱跳甚至闪退
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .focusGroup()
-                            .focusProperties { up = refreshFocus }
                             .padding(vertical = 10.dp),
                     ) {
                         itemsIndexed(entries, key = { _, item -> item.path }) { index, entry ->
@@ -567,7 +567,7 @@ private fun BrowseScreen(
                                         .focusRequester(firstItemFocus)
                                         .focusProperties { up = refreshFocus }
                                 } else {
-                                    Modifier.focusProperties { up = refreshFocus }
+                                    Modifier
                                 },
                             )
                         }
@@ -640,6 +640,10 @@ private fun EntryRow(
         "video" -> "视频"
         else -> entry.type
     }
+    val sizeLabel = when (entry.type) {
+        "image", "video" -> formatFileSize(entry.sizeBytes)
+        else -> ""
+    }
     TvFocusRow(
         focused = focused,
         onClick = onOpen,
@@ -664,12 +668,22 @@ private fun EntryRow(
                 color = if (focused) Color(0xFF333333) else TvIdleMuted,
             )
         }
-        Text(
-            if (focused) "▶ 确定打开" else "打开",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (focused) TvFocusText else TvFocusFill,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            if (sizeLabel.isNotEmpty()) {
+                Text(
+                    sizeLabel,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (focused) TvFocusText else TvIdleMuted,
+                )
+            }
+            Text(
+                if (focused) "▶ 确定打开" else if (sizeLabel.isEmpty()) "打开" else "",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (focused) TvFocusText else TvFocusFill,
+            )
+        }
     }
 }
 
@@ -751,6 +765,18 @@ private fun SettingsScreen(
 
 @Composable
 private fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit) {
+    // 打开瞬间焦点若落在「返回」，确定键的 KeyUp 会立刻关掉预览（闪一下就关）
+    val contentFocus = remember { FocusRequester() }
+    val backLockedUntil = remember { android.os.SystemClock.uptimeMillis() + 900L }
+    fun guardedBack() {
+        if (android.os.SystemClock.uptimeMillis() < backLockedUntil) return
+        onBack()
+    }
+    LaunchedEffect(Unit) {
+        runCatching { contentFocus.requestFocus() }
+        delay(16)
+        runCatching { contentFocus.requestFocus() }
+    }
     Column(Modifier.fillMaxSize().background(TvPageBg)) {
         Row(
             Modifier
@@ -759,21 +785,51 @@ private fun ImageViewerScreen(url: String, title: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TvToolbarButton(label = "返回", onClick = onBack)
+            TvToolbarButton(label = "返回", onClick = { guardedBack() })
             Text(title, style = MaterialTheme.typography.titleLarge, color = TvIdleText)
         }
-        AsyncImage(
-            model = url,
-            contentDescription = title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(contentFocus)
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    // 锁定期吞掉残留确定键，避免误关
+                    if (android.os.SystemClock.uptimeMillis() < backLockedUntil && isTvConfirmKey(e)) {
+                        true
+                    } else {
+                        false
+                    }
+                },
+        ) {
+            AsyncImage(
+                model = url,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+        }
+    }
+}
+
+private fun formatPlaybackTime(ms: Long): String {
+    if (ms <= 0L) return "0:00"
+    val totalSec = ms / 1000L
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0) {
+        String.format("%d:%02d:%02d", h, m, s)
+    } else {
+        String.format("%d:%02d", m, s)
     }
 }
 
 @Composable
 private fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val contentFocus = remember { FocusRequester() }
+    val backLockedUntil = remember { android.os.SystemClock.uptimeMillis() + 900L }
     // MediaDesk /api/file 支持 Range；ExoPlayer 流式播放，不要整文件下完再播
     val player = remember(url) {
         ExoPlayer.Builder(context).build().apply {
@@ -782,9 +838,41 @@ private fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
             prepare()
         }
     }
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(0L) }
+    var playing by remember { mutableStateOf(true) }
+
+    fun guardedBack() {
+        if (android.os.SystemClock.uptimeMillis() < backLockedUntil) return
+        player.pause()
+        onBack()
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val dur = player.duration
+        val cur = player.currentPosition.coerceAtLeast(0L)
+        val target = (cur + deltaMs).coerceAtLeast(0L)
+        player.seekTo(if (dur > 0) target.coerceAtMost(dur) else target)
+        positionMs = player.currentPosition
+    }
+
     DisposableEffect(player) {
         onDispose { player.release() }
     }
+    LaunchedEffect(Unit) {
+        runCatching { contentFocus.requestFocus() }
+        delay(16)
+        runCatching { contentFocus.requestFocus() }
+    }
+    LaunchedEffect(player) {
+        while (true) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            durationMs = player.duration.coerceAtLeast(0L)
+            playing = player.isPlaying
+            delay(400)
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(TvPageBg)) {
         Row(
             Modifier
@@ -793,20 +881,83 @@ private fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TvToolbarButton(label = "返回") {
-                player.pause()
-                onBack()
-            } // trailing lambda = onClick（modifier 在前）
-            Text(title, style = MaterialTheme.typography.titleLarge, color = TvIdleText)
+            TvToolbarButton(label = "返回", onClick = { guardedBack() })
+            Text(title, style = MaterialTheme.typography.titleLarge, color = TvIdleText, modifier = Modifier.weight(1f))
+            Text(
+                "${formatPlaybackTime(positionMs)} / ${formatPlaybackTime(durationMs)}",
+                color = TvIdleMuted,
+                fontSize = 16.sp,
+            )
         }
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    this.player = player
-                    useController = true
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .focusRequester(contentFocus)
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    when {
+                        android.os.SystemClock.uptimeMillis() < backLockedUntil && isTvConfirmKey(e) -> true
+                        isTvLeftKey(e) -> {
+                            seekBy(-10_000L)
+                            true
+                        }
+                        isTvRightKey(e) -> {
+                            seekBy(10_000L)
+                            true
+                        }
+                        isTvConfirmKey(e) -> {
+                            if (player.isPlaying) player.pause() else player.play()
+                            playing = player.isPlaying
+                            true
+                        }
+                        else -> false
+                    }
+                },
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = player
+                        // 关掉系统控制器，避免它抢走左右键；进度用遥控器左右键控制
+                        useController = false
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color(0xCC0B0F18))
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+            ) {
+                val progress = if (durationMs > 0) {
+                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
                 }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF2A3348)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .height(8.dp)
+                            .background(TvFocusFill),
+                    )
+                }
+                Text(
+                    text = if (playing) "确定键暂停 · 左右键快退/快进 10 秒" else "确定键播放 · 左右键快退/快进 10 秒",
+                    color = TvIdleMuted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
     }
 }
